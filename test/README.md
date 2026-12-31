@@ -54,6 +54,54 @@ does not hide the others. Run the plans one at a time: `backend-api.md`
 and `cli-runs.md` both submit runs to the Saci under test and look at its
 newest runs.
 
+## Authentication
+
+The plans send a client token when the environment gives them the secret
+`UNDER_TEST_TOKEN`. `backend-api.md` sends it with `curl`, and
+`cli-runs.md` copies it to `SACI_TOKEN` for `saci`. Without
+`UNDER_TEST_TOKEN`, the plans send no token, which is correct for a
+backend without `backend.auth`, such as the one `start-under-test.sh`
+starts.
+
+To test a backend that sets `backend.auth`, add the secret to the
+`saci-under-test` environment of [`saci.yaml`](saci.yaml). For example,
+to let one backend run the plans and also be the backend under test:
+
+```yaml
+backend:
+  listen: 127.0.0.1:8080
+  worker_url: http://127.0.0.1:8080
+  auth:
+    token_env: SACI_TOKEN
+
+environments:
+  saci-under-test:
+    parameters:
+      UNDER_TEST_URL: http://127.0.0.1:8080
+      UNDER_TEST_ENVIRONMENT: saci-under-test
+      SERVICE_URL: http://127.0.0.1:18081
+    secrets:
+      UNDER_TEST_TOKEN: { env: SACI_TOKEN }
+
+policies:
+  # The runs that the plans submit stop at their first failure, as the
+  # walkthrough's default policy does. cli-runs.md test 2.2 checks this.
+  default:
+    on_failure: stop
+  # The plans themselves continue after a failed test.
+  keep-going:
+    on_failure: continue
+```
+
+Then set `SACI_TOKEN` before you start the backend. `saci run` on the
+host reads the same variable. Run each plan with `--policy keep-going`,
+for example
+`saci run test/plans/cli-runs.md --environment saci-under-test --policy keep-going --follow`.
+The runs that the plans submit use the `default` policy. They also use
+the `saci-under-test` environment, so they need `SERVICE_URL`. Start the
+walkthrough orders service on `127.0.0.1:18081` (`start-under-test.sh`
+starts it).
+
 ## Running every plan with one command
 
 [`run-self-tests.sh`](run-self-tests.sh) does all the steps above: it
